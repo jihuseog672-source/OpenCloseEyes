@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>인공지능 눈 깜빡임 판별기</title>
+    
+    <style>
+        /* 전체 페이지 배경을 세련된 미래지향적 그라데이션으로 변경 */
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); /* 다크 네이비 그라데이션 */
+            color: #333;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        /* 중앙 컨테이너 박스 (배경이 어두워졌으므로 대비 효과를 극대화) */
+        .container {
+            background-color: rgba(255, 255, 255, 0.95); /* 살짝 투명한 화이트로 고급스럽게 */
+            padding: 30px 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            max-width: 400px;
+            width: 100%;
+            box-sizing: border-box;
+            backdrop-filter: blur(10px); /* 뒤 배경이 살짝 흐리게 비치는 효과 */
+        }
+
+        /* 제목 스타일 */
+        h1 {
+            font-size: 24px;
+            font-weight: 700;
+            color: #0f172a;
+            margin-top: 0;
+            margin-bottom: 8px;
+        }
+
+        /* 설명 글 스타일 */
+        p {
+            font-size: 14px;
+            color: #64748b;
+            margin-bottom: 24px;
+        }
+
+        /* 시작하기 버튼 스타일 */
+        button {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            color: #fff;
+            background-color: #6366f1; /* 트렌디한 인디고 블루 */
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+        }
+
+        /* 버튼 마우스 올렸을 때 효과 */
+        button:hover {
+            background-color: #4f46e5;
+        }
+
+        /* 버튼 누를 때 효과 */
+        button:active {
+            transform: scale(0.98);
+        }
+
+        /* 웹캠 화면이 들어갈 박스 */
+        #webcam-container {
+            margin: 20px auto;
+            width: 200px;
+            height: 200px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+            background-color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 웹캠 내부의 실제 canvas 태그 조절 */
+        #webcam-container canvas {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover;
+        }
+
+        /* 결과 라벨을 감싸는 박스 */
+        #label-container {
+            margin-top: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 100%;
+        }
+
+        /* 실시간 결과값 개별 박스 스타일 */
+        #label-container div {
+            background-color: #f1f5f9;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            color: #334155;
+            text-align: left;
+            border-left: 4px solid #6366f1; /* 왼쪽에 포인트 선 추가 */
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>인공지능 눈 깜빡임 판별기</h1>
+        <p>아래 버튼을 누르고 웹캠을 향해 눈을 깜빡여보세요.</p>
+        
+        <button type="button" onclick="init()">시작하기</button>
+        
+        <div id="webcam-container"></div>
+        <div id="label-container"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <script type="text/javascript">
+
+        const URL = "https://teachablemachine.withgoogle.com/models/6OsQTwXD0F/";
+
+        let model, webcam, labelContainer, maxPredictions;
+
+        // 1. 버튼을 누르면 처음
+        async function init() {
+            // [추가 코드] 다시 누르면 웹캠 구역과 결과 구역을 완전히 비우고 새로 생성하도록 만듭니다.
+            document.getElementById("webcam-container").innerHTML = "";
+            document.getElementById("label-container").innerHTML = "";
+
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            // Convenience function to setup a webcam
+            const flip = true; // whether to flip the webcam
+            webcam = new tmImage.Webcam(200, 200, flip); // width, height, flip
+            await webcam.setup(); // request access to the webcam
+            await webcam.play();
+            window.requestAnimationFrame(loop);
+
+            // append elements to the DOM
+            document.getElementById("webcam-container").appendChild(webcam.canvas);
+            labelContainer = document.getElementById("label-container");
+            for (let i = 0; i < maxPredictions; i++) { // and class labels
+                labelContainer.appendChild(document.createElement("div"));
+            }
+        }
+        async function loop() {
+            webcam.update(); // update the webcam frame
+            //predict 함수가 호출됨
+            await predict();
+
+            // 2. loop함수 동작을 잠깐 에약해둠
+            window.requestAnimationFrame(loop);
+        }
+        async function predict() {
+            // 6. 모델이 웹캠의 화면을 예측하는 중요 동작 구현
+            const prediction = await model.predict(webcam.canvas);
+            for (let i = 0; i < maxPredictions; i++) {
+                const classPrediction =
+                    prediction[i].className + ": " + prediction[i].probability.toFixed(2);
+                labelContainer.childNodes[i].innerHTML = classPrediction;
+            }
+        }
+    </script>
+</body>
+</html>
